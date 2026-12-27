@@ -41,8 +41,9 @@ type Config struct {
 	// Dir is where the volumes are. It is the service's own directory when it is not given.
 	Dir  string `json:"dir"`
 	Port int    `json:"port"`
-	// WindowSeconds is how long after a machine was told of a capture its versions are kept. The worker waits at most
-	// 10 seconds for all guest services and then captures.
+	// WindowSeconds is how long after a machine was told of a capture all versions that it sees are kept, unless a
+	// machine from its point shows up sooner. The worker waits at most 10 seconds for all guest services, and then
+	// pauses the machine at once.
 	WindowSeconds float64 `json:"window_seconds"`
 }
 
@@ -63,7 +64,7 @@ func (c *Config) Fill() {
 		c.Port = 7411
 	}
 	if c.WindowSeconds == 0 {
-		c.WindowSeconds = 30
+		c.WindowSeconds = 15
 	}
 }
 
@@ -230,6 +231,7 @@ type conn struct {
 
 	mu      sync.Mutex
 	hold    *store.Hold
+	seen    uint64 // what the client has said that it has seen
 	waiting map[uint64]context.CancelFunc
 }
 
@@ -329,7 +331,10 @@ func (c *conn) welcome(body []byte) error {
 		return store.ErrNoBranch
 	}
 	c.s.sit(c)
-	c.hold = c.v.Holding(w.Place)
+	c.seen = hello.Seen
+	if c.hold = c.v.Holding(w.Place); c.hold != nil {
+		c.v.Saw(c.hold, w.Seen, c.seen)
+	}
 	log.Printf("machine %s (%s) has branch %d of %s at version %d%s", m.ID, m.Name, w.Branch, volume, w.Seen,
 		map[bool]string{true: fmt.Sprintf(", started from a point that saw version %d of branch %d", hello.Seen, hello.Branch)}[w.Forked])
 	you := wire.Identity{Protocol: wire.Protocol, Session: w.Session, Branch: w.Branch, Seen: w.Seen, Epoch: w.Epoch, Forked: w.Forked, ReadOnly: readOnly}
@@ -391,10 +396,13 @@ func (c *conn) serve(in *bufio.Reader) error {
 		last = time.Now()
 		switch kind {
 		case wire.Request:
-			id, done, o, err := wire.ReadRequest(body)
+			id, done, seen, o, err := wire.ReadRequest(body)
 			if err != nil {
 				return err
 			}
+			c.mu.Lock()
+			c.seen = max(c.seen, seen)
+			c.mu.Unlock()
 			switch {
 			case o.Kind == fs.Fsync:
 				atOnce <- struct{}{}
@@ -440,10 +448,10 @@ func (c *conn) serve(in *bufio.Reader) error {
 
 func (c *conn) reply(id, version uint64, p *fs.Reply, data []byte) {
 	c.mu.Lock()
-	h := c.hold
+	h, seen := c.hold, c.seen
 	c.mu.Unlock()
 	if h != nil {
-		c.v.Saw(h, version)
+		c.v.Saw(h, version, seen)
 	}
 	if p.Attr != nil || p.Entries != nil || data != nil || len(p.Data) == 0 {
 		c.out.Send(wire.Reply, wire.AppendReply(nil, id, version, p), data)
@@ -560,14 +568,18 @@ func (c *conn) once(ch *fs.Change) {
 
 // capture keeps what the machine has seen, from now until its capture is over.
 func (c *conn) capture(id, seen uint64) {
+	// With mu held: an answer is noted either for the last hold, and then its version is there when this one begins, or
+	// for this one.
+	c.mu.Lock()
 	h, err := c.v.Hold(c.seat().Place, seen)
+	if err == nil {
+		c.hold = h
+	}
+	c.mu.Unlock()
 	if err != nil {
 		c.failed(id, err)
 		return
 	}
-	c.mu.Lock()
-	c.hold = h
-	c.mu.Unlock()
 	time.AfterFunc(c.s.window(), func() {
 		c.mu.Lock()
 		if c.hold == h {

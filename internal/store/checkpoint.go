@@ -360,7 +360,7 @@ func (v *Volume) readRest(r *fs.Reader, things []any) {
 	}
 	for i := r.Uvarint(); i > 0 && !r.Bad; i-- {
 		h := &Hold{ID: r.Uvarint(), Branch: r.Uvarint(), At: time.Unix(0, int64(r.Uvarint())), Open: r.Uvarint() == 1,
-			states: map[uint64]*fs.State{}, seen: map[uint64]bool{}}
+			states: map[uint64]*fs.State{}}
 		n := r.Uvarint()
 		h.Session, h.Machine = r.String(), r.String()
 		for ; n > 0 && !r.Bad; n-- {

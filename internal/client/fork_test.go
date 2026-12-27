@@ -151,8 +151,9 @@ type program struct {
 	over    chan struct{}
 	failed  error
 	fork    func(p *program) // called at every step
-	hold    bool             // it says that it will be captured before it works
-	held    bool             // and the server has heard it
+	hold    bool             // it can be captured only when it has said so
+	held    bool             // it has, and the server has heard it
+	again   chan struct{}    // it was captured, and will be again
 }
 
 func (p *program) clone(dial func(context.Context) (net.Conn, error), left int) *program {
@@ -193,6 +194,7 @@ func (p *program) clone(dial func(context.Context) (net.Conn, error), left int) 
 func (p *program) attach() {
 	p.idle = make(chan int, len(p.threads))
 	p.over = make(chan struct{})
+	p.again = make(chan struct{}, 1)
 	p.c.answered = p.answered
 	p.c.between = func() {
 		if p.fork != nil {
@@ -294,12 +296,20 @@ func (p *program) run() error {
 	gone := make(chan error, 1)
 	go func() { gone <- p.c.Run(ctx) }()
 	if p.hold {
-		if err := p.c.Hold(ctx); err != nil {
-			return err
-		}
-		p.c.mu.Lock()
-		p.held = true
-		p.c.mu.Unlock()
+		var holding sync.WaitGroup
+		holding.Go(func() {
+			for p.c.Hold(ctx) == nil {
+				p.c.mu.Lock()
+				p.held = true
+				p.c.mu.Unlock()
+				select {
+				case <-p.again:
+				case <-ctx.Done():
+				}
+			}
+		})
+		defer holding.Wait()
+		defer stop()
 	}
 	bad := func() error {
 		p.c.mu.Lock()
@@ -418,6 +428,10 @@ func TestForkAnywhere(t *testing.T) {
 						return
 					}
 					forks++
+					if p.hold {
+						p.held = false
+						p.again <- struct{}{}
+					}
 					_, dial := c.machine(nil)
 					n := p.clone(dial, 20+rand.IntN(100))
 					n.fork, n.hold = fork, p.hold
@@ -431,13 +445,17 @@ func TestForkAnywhere(t *testing.T) {
 				ended := make(chan struct{})
 				if x.restart > 0 {
 					all.Go(func() {
-						for {
+						// The server is there at least as long as it was away, or machines that try to connect twice a
+						// second hardly ever find it.
+						for up := x.restart; ; {
 							select {
 							case <-ended:
 								return
-							case <-time.After(x.restart):
-								c.restart()
+							case <-time.After(up):
 							}
+							began := time.Now()
+							c.restart()
+							up = max(x.restart, time.Since(began))
 						}
 					})
 				}
@@ -487,6 +505,10 @@ func TestHold(t *testing.T) {
 				return
 			case <-time.After(10 * time.Millisecond):
 			}
+			// A machine is captured once for each time it was told, and is not told of the next before that is over.
+			p.c.mu.Lock()
+			holding = false
+			p.c.mu.Unlock()
 			if err := p.c.Hold(context.Background()); err != nil {
 				t.Error(err)
 				return

@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# What the video shows. Every line of it is typed by this script and answered by a real cluster:
+#
+#   test/virtax/up.sh && source .virtax/env && test/virtax/record.py results/demo.cast test/virtax/demo.sh
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+source test/virtax/lib.sh
+t=demo$RANDOM
+
+typed() { # PROMPT TEXT
+    local i
+    printf '\e[1;32m%s\e[0m ' "$1"
+    for ((i = 0; i < ${#2}; i++)); do printf %s "${2:i:1}"; sleep 0.02; done
+    sleep 0.3
+    echo
+}
+note() { printf '\n\e[1;33m# %s\e[0m\n' "$1"; shift; for line in "$@"; do printf '\e[1;33m# %s\e[0m\n' "$line"; done; sleep 2.5; }
+on() { typed "$1\$" "$3"; inside "$2" sh -c "$3"; sleep 1; } # NAME MACHINE COMMAND
+host() { typed 'host$' "$1"; eval "$1"; sleep 1; }           # COMMAND
+page() { sleep 1.5; printf '\e[2J\e[H'; }
+forkmount() { sudo /var/lib/virtax/services/host/forkmount/files/forkmount "$@"; }
+
+# Not part of the video: the network and the first two machines.
+network=$(vx network create --name "$t" --json | id)
+NET=$network
+A=$(start "$t-a" .)
+B=$(start "$t-b")
+for _ in $(seq 60); do inside "$B" grep -q " /shared " /proc/mounts && break; sleep 0.5; done
+right "$A" >/dev/null
+
+printf '\e[2J\e[H'
+note "forkmount: a shared folder for virtax machines that forks when a machine is forked" \
+    "Two machines, a and b, have the folder /shared."
+on b "$B" 'echo written by b > /shared/note'
+on a "$A" 'cat /shared/note'
+note "In a, a program writes, renames and removes files in it without a pause." \
+    "It remembers every byte, and stops at the first one that is wrong. How far is it?"
+on a "$A" 'cat /run/ledger; sleep 1; cat /run/ledger'
+
+page
+note "Capture a in the middle of that. Nothing is paused or flushed first."
+host 'P=$(vx machine capture $A --json | jq -r .id); vx point wait $P >/dev/null; echo $P'
+note "Start another machine from the point: c, with the memory of a."
+host 'BOOT=$(vx point get $P --json | jq -r ".disks[0].disk")'
+host 'DISK=$(vx disk copy $BOOT --json | jq -r .id); vx disk wait $DISK >/dev/null'
+host 'C=$(vx machine create $DISK --point $P --net eth0=$NET --wait --json | jq -r .id); echo $C'
+right "$C" >/dev/null
+note "The program goes on in both, from the same instruction. Each has all it remembers."
+on a "$A" 'cat /run/ledger; sleep 1; cat /run/ledger'
+on c "$C" 'cat /run/ledger; sleep 1; cat /run/ledger'
+
+page
+note "c has a branch of the folder, made at the version that its memory had seen."
+host 'forkmount ctl list | cut -c 1-110'
+on c "$C" 'echo written by the fork > /shared/note'
+on b "$B" 'cat /shared/note'
+note "Kill the server while both write."
+host 'sudo pkill -9 -f "forkmount serv[e]"'
+right "$A" >/dev/null
+right "$C" >/dev/null
+on a "$A" 'cat /run/ledger; sleep 1; cat /run/ledger'
+on c "$C" 'cat /run/ledger; sleep 1; cat /run/ledger'
+
+finish "$A"
+finish "$C"
+FORK=$(branch_of "$C")
+page
+note "Both programs ended, and found every byte right. What did the fork do?"
+on c "$C" 'cat /run/ledger'
+host 'forkmount ctl diff team $FORK | sort -k 2 | head -n 5'
+note "Both wrote the same logs since, so a merge says so and changes nothing..."
+host 'forkmount ctl merge team $FORK main 2>&1 | head -n 4'
+note "...until it is told whose to take."
+host 'forkmount ctl merge --prefer-branch team $FORK main >/dev/null'
+on b "$B" 'cat /shared/note'
+note "github.com/ZonaHu/forkmount" "Tests, and this on a real cluster, run on every push."
+sleep 2

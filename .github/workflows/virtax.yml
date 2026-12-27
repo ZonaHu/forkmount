@@ -9,12 +9,16 @@ on:
       version:
         description: the release of virtax
         default: 0.1.22
+      demo:
+        description: record the demo too
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   virtax:
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       VIRTAX_VERSION: ${{ inputs.version || '0.1.22' }}
     steps:
@@ -30,6 +34,12 @@ jobs:
           source .virtax/env
           echo "::add-mask::$VIRTAX_API_KEY"
           test/virtax/run.sh
+      - name: Record the demo
+        if: inputs.demo
+        timeout-minutes: 8
+        run: |
+          source .virtax/env
+          test/virtax/record.py results/demo.cast test/virtax/demo.sh
       - name: Logs
         if: failure()
         run: |

@@ -29,7 +29,7 @@ func (v *Volume) step(r *record) error {
 			return ErrNoBranch
 		}
 		h := &Hold{ID: r.other, Branch: r.branch, Session: r.session, Machine: r.machine, At: time.Unix(0, r.now), Open: true,
-			states: map[uint64]*fs.State{}, seen: map[uint64]bool{}}
+			states: map[uint64]*fs.State{}, head: b.Head().Version}
 		for version := r.version; version <= b.Head().Version; version++ {
 			if s := v.at(b, version); s != nil {
 				h.states[version] = s
@@ -38,7 +38,6 @@ func (v *Volume) step(r *record) error {
 		if h.states[r.version] == nil {
 			return ErrNoVersion
 		}
-		h.seen[r.version] = true
 		v.holds[h.ID] = h
 		v.lastID = max(v.lastID, h.ID)
 	case recKeep:
@@ -226,6 +225,9 @@ func (v *Volume) Attach(h Hello) (Welcome, error) {
 	if h.Want == "" {
 		id := v.lastID + 1
 		err := v.take(&record{kind: recBranch, branch: id, other: of.ID, version: h.Seen, session: h.Session, machine: h.Machine, now: now})
+		if err == nil {
+			err = v.narrow(from, h.Seen)
+		}
 		if err != nil {
 			return Welcome{}, err
 		}
@@ -242,7 +244,11 @@ func (v *Volume) Attach(h Hello) (Welcome, error) {
 			return Welcome{}, fmt.Errorf("%w: the machine was captured after branch %s was made", ErrNoVersion, h.Want)
 		}
 		r.session2, r.other, r.version, r.all = h.Session, of.ID, h.Seen, true
-		if err := v.take(r); err != nil {
+		err := v.take(r)
+		if err == nil {
+			err = v.narrow(from, h.Seen)
+		}
+		if err != nil {
 			return Welcome{}, err
 		}
 		return welcome(Place{b.ID, h.Session}, true)
@@ -253,7 +259,11 @@ func (v *Volume) Attach(h Hello) (Welcome, error) {
 		return Welcome{}, fmt.Errorf("%w: branch %s does not have what the machine has seen", ErrNoVersion, h.Want)
 	}
 	r.session, r.session2, r.other, r.version = derived(h, of.ID), h.Session, of.ID, h.Seen
-	if err := v.take(r); err != nil {
+	err := v.take(r)
+	if err == nil {
+		err = v.narrow(from, h.Seen)
+	}
+	if err != nil {
 		return Welcome{}, err
 	}
 	return welcome(Place{b.ID, r.session}, true)
@@ -295,7 +305,8 @@ func (v *Volume) Detach(p Place) error {
 	return v.take(&record{kind: recDetach, branch: p.Branch, session: p.Session})
 }
 
-// Hold begins to keep every version from `seen` on, for a machine that is about to be captured.
+// Hold begins to keep every version from `seen` on, for a machine that is about to be captured. If it was about to be
+// before, it has been by now: a worker captures a machine once at a time.
 func (v *Volume) Hold(p Place, seen uint64) (*Hold, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -312,9 +323,17 @@ func (v *Volume) Hold(p Place, seen uint64) (*Hold, error) {
 	if err != nil {
 		return nil, err
 	}
+	for _, x := range v.holds {
+		if x.Open && x.Branch == p.Branch && x.Session == p.Session && x.ID != id {
+			if err := v.keep(x); err != nil {
+				return nil, err
+			}
+		}
+	}
 	h := v.holds[id]
+	h.seen = map[uint64]uint64{}
 	for version := range h.states {
-		h.seen[version] = true // its answer may be on the way
+		h.seen[version] = seen // its answer may be on the way
 	}
 	return h, nil
 }
@@ -332,25 +351,86 @@ func (v *Volume) Holding(p Place) *Hold {
 	return last
 }
 
-// Saw notes that the session of a hold was told of a version.
-func (v *Volume) Saw(h *Hold, version uint64) {
+// Saw notes that the session of a hold is about to be told of a version, and what it had said by now that it knew.
+func (v *Volume) Saw(h *Hold, version, knew uint64) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	h.seen[version] = true
+	if !h.Open || h.seen == nil {
+		return
+	}
+	if before, ok := h.seen[version]; !ok || knew < before {
+		h.seen[version] = knew
+	}
 }
 
 // Keep ends a hold's time: of the versions it has, those its session saw stay.
 func (v *Volume) Keep(h *Hold) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	return v.keep(h)
+}
+
+func (v *Volume) keep(h *Hold) error {
 	if v.holds[h.ID] != h || !h.Open {
 		return nil
 	}
 	r := &record{kind: recKeep, other: h.ID}
 	for _, version := range h.Versions() {
-		if h.seen[version] || h.unsure {
+		if _, ok := h.seen[version]; ok || h.seen == nil {
 			r.list = append(r.list, version)
 		}
+	}
+	return v.take(r)
+}
+
+// narrow is called with mu held when a machine has shown up that was started from a point of a session and remembers
+// version seen. Until then a hold has all that its session saw in the time in which it was captured. Now the moment is
+// known almost exactly, and what no other machine from the same point can ask for is given up.
+//
+// Those differ in what they have seen, but not by much: the point's memory may have answers in it that had arrived and
+// that nobody had looked at, and each machine gets to look at some of them. When it was captured, at a moment T,
+//
+//   - the session knew no less than what it had said by T, and
+//   - no answer had arrived that was not sent by T.
+//
+// This machine knows `seen`, so that was sent by T, and nothing higher was said by T. So the others know no less than what
+// had been said when `seen` was sent, and no more than the last that was sent before something higher was said.
+func (v *Volume) narrow(p Place, seen uint64) error {
+	var h *Hold
+	several := false
+	for _, x := range v.holds {
+		if x.Branch == p.Branch && x.Session == p.Session && x.states[seen] != nil {
+			several = several || h != nil
+			if h == nil || x.ID > h.ID {
+				h = x
+			}
+		}
+	}
+	// A session is captured once at a time. What it saw after the last hold began is from that capture; with what it saw
+	// before, it can be from that one or from an earlier one.
+	if h == nil || several && seen <= h.head {
+		return nil
+	}
+	if _, ok := h.seen[seen]; !ok {
+		return nil
+	}
+	low, high := seen, seen
+	for version, knew := range h.seen {
+		if version >= seen {
+			low = min(low, knew)
+		}
+		if knew <= seen {
+			high = max(high, version)
+		}
+	}
+	r := &record{kind: recKeep, other: h.ID}
+	for _, version := range h.Versions() {
+		if _, ok := h.seen[version]; ok && low <= version && version <= high {
+			r.list = append(r.list, version)
+		}
+	}
+	if !h.Open && len(r.list) == len(h.states) {
+		return nil
 	}
 	return v.take(r)
 }

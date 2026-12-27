@@ -37,7 +37,9 @@ type HoldInfo struct {
 	Branch   uint64    `json:"branch"`
 	Machine  string    `json:"machine"`
 	At       time.Time `json:"at"`
-	Versions []uint64  `json:"versions"`
+	First    uint64    `json:"first"`
+	Last     uint64    `json:"last"`
+	Versions int       `json:"versions"` // how many
 	Open     bool      `json:"open"`
 }
 
@@ -70,7 +72,10 @@ func (s *Server) info(name string, v *store.Volume) VolumeInfo {
 		i.Branches = append(i.Branches, bi)
 	}
 	for _, h := range v.Holds() {
-		i.Holds = append(i.Holds, HoldInfo{ID: h.ID, Branch: h.Branch, Machine: h.Machine, At: h.At, Versions: v.Kept(h), Open: h.Open})
+		if kept := v.Kept(h); len(kept) > 0 {
+			i.Holds = append(i.Holds, HoldInfo{ID: h.ID, Branch: h.Branch, Machine: h.Machine, At: h.At,
+				First: kept[0], Last: kept[len(kept)-1], Versions: len(kept), Open: h.Open})
+		}
 	}
 	return i
 }

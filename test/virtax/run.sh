@@ -104,9 +104,14 @@ inside "$e2" sh -c 'echo hello >/shared/between-us'
 if inside "$e" test -e /shared/between-us; then fail "the first ones see it"; fi
 
 ctl list | tee results/list
+# Of what is kept for a point most is given up when the first machine is started from it. d was hibernated, not forked.
+kept=$(ctl --json list | jq --arg d "$d" '[.[0].holds[] | select(.machine != $d) | .versions] | max')
+[ "$kept" -le 1000 ] || fail "$kept versions are kept for one point"
 say "measures"
 for x in "$e" "$f" "$e2" "$f2" "$late" "$d"; do vx machine stop "$x" --force --wait >/dev/null; done
 {
+    echo "the server's memory after all this: $(sudo pgrep -f 'forkmount serv[e]' | xargs ps -o rss= -p | awk '{ printf "%d MiB", $1 / 1024 }')"
+    echo
     echo "a machine's own disk"
     inside "$b" bench /
     echo

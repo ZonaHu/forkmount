@@ -102,7 +102,7 @@ test/virtax/up.sh && source .virtax/env && test/virtax/run.sh
 | `volumes.NAME.limit_mib` | how much room the volume has on the worker's disk |
 | `volumes.NAME.read_only` | nobody changes it |
 | `volumes.NAME.recent_versions` | how many versions are kept for captures that nobody announced (4096) |
-| `window_seconds` | how long after an announced capture all versions are kept (30) |
+| `window_seconds` | how long after an announced capture all versions are kept, if no machine is started from the point sooner (15; virtax captures at most 10 after it said so) |
 | `port` | 7411 |
 
 | guest service | |
@@ -144,6 +144,9 @@ forkmount ctl thaw team
 - `fsync` reaches the server's disk; `sync` and `syncfs` do not.
 - Names and attributes of all files are held in the server's memory.
 - virtax deletes a host service's directory when the service is taken out of `cluster.toml`, and the folders with it.
+- virtax does not tell a service that a point is gone, so what is kept for one stays until `forkmount ctl forget`. That is
+  little once a machine was started from it. Before, it is all that its machine saw in 15 seconds: about 5 KiB of memory
+  for each change, and the data that was written over.
 - A capture is normally announced by virtax, and then what its forks need is on the disk before it happens. For one that was
   not announced, the versions are in memory: when the server restarts before the fork first connects, the fork gets an error
   for everything it does in the folder. It never gets other data.

@@ -169,9 +169,6 @@ func (v *Volume) recover() error {
 		// Older ones were given up before the crash, and what they had may have been written over.
 		b.recent = slices.DeleteFunc(b.recent, func(s *fs.State) bool { return s.Version < floors[b.ID] })
 	}
-	for _, h := range v.holds {
-		h.unsure = h.Open
-	}
 	v.spaces.found(v.reached())
 	if cut || v.boot != v.opt.Boot {
 		if err := v.take(&record{kind: recEpoch, name: v.opt.Boot}); err != nil {

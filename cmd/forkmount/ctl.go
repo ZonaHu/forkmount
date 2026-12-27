@@ -183,9 +183,9 @@ func list(all []server.VolumeInfo) {
 			fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%d\t%s\t%s\t%s\n", b.ID, name, from, b.Version, b.Files, size(b.Bytes), b.Made.Format(time.DateTime), strings.Join(b.Machines, " "))
 		}
 		if len(v.Holds) > 0 {
-			fmt.Fprintln(w, "KEPT FOR A POINT\tMACHINE\tBRANCH\tVERSIONS\tSINCE")
+			fmt.Fprintln(w, "KEPT\tFOR A POINT OF\tBRANCH\tVERSIONS\tFROM\tTO\tSINCE")
 			for _, h := range v.Holds {
-				fmt.Fprintf(w, "%d\t%s\t%d\t%v\t%s\n", h.ID, h.Machine, h.Branch, h.Versions, h.At.Format(time.DateTime))
+				fmt.Fprintf(w, "%d\t%s\t%d\t%d\t%d\t%d\t%s\n", h.ID, h.Machine, h.Branch, h.Versions, h.First, h.Last, h.At.Format(time.DateTime))
 			}
 		}
 	}

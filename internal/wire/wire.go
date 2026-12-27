@@ -172,24 +172,25 @@ func ReadIdentity(b []byte) (Identity, error) {
 	return i, nil
 }
 
-// AppendRequest writes a request without its data. Everything up to request done was answered.
-func AppendRequest(b []byte, id, done uint64, o *fs.Op) []byte {
-	return o.Append(binary.AppendUvarint(binary.AppendUvarint(b, id), done))
+// AppendRequest writes a request without its data. Everything up to request done was answered, and seen is the highest
+// version that the client knows of.
+func AppendRequest(b []byte, id, done, seen uint64, o *fs.Op) []byte {
+	return o.Append(AppendNumbers(b, id, done, seen))
 }
 
 // ReadRequest reads one, with its data.
-func ReadRequest(b []byte) (id, done uint64, o *fs.Op, err error) {
+func ReadRequest(b []byte) (id, done, seen uint64, o *fs.Op, err error) {
 	r := fs.Reader{B: b}
-	id, done = r.Uvarint(), r.Uvarint()
+	id, done, seen = r.Uvarint(), r.Uvarint(), r.Uvarint()
 	if r.Bad || id == 0 {
-		return 0, 0, nil, fs.ErrMalformed
+		return 0, 0, 0, nil, fs.ErrMalformed
 	}
 	o, rest, err := fs.ReadOp(r.B)
 	if err != nil {
-		return 0, 0, nil, err
+		return 0, 0, 0, nil, err
 	}
 	o.Data = rest
-	return id, done, o, nil
+	return id, done, seen, o, nil
 }
 
 // AppendReply writes a reply without its data.

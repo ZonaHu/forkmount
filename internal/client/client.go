@@ -279,11 +279,12 @@ func (c *Client) moment() {
 
 // send is called with mu held and a connection there.
 func (c *Client) send(k *call) {
+	seen := c.id.Load().seen.Load()
 	if k.hold {
-		c.out.Send(wire.Hold, wire.AppendNumbers(nil, k.id, c.id.Load().seen.Load()), nil)
+		c.out.Send(wire.Hold, wire.AppendNumbers(nil, k.id, seen), nil)
 		return
 	}
-	c.out.Send(wire.Request, wire.AppendRequest(nil, k.id, c.low-1, k.op), k.op.Data)
+	c.out.Send(wire.Request, wire.AppendRequest(nil, k.id, c.low-1, seen, k.op), k.op.Data)
 }
 
 func (c *Client) start(k *call) error {

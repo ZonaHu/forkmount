@@ -180,7 +180,7 @@ func TestAllComesBack(t *testing.T) {
 							h := held[r.IntN(len(held))]
 							for _, version := range h.Versions() {
 								if r.IntN(3) == 0 {
-									v.Saw(h, version)
+									v.Saw(h, version, version)
 								}
 							}
 							if err := v.Keep(h); err != nil {

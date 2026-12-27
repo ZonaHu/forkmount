@@ -61,8 +61,22 @@ knows which space no version reaches any more, and a cleanup on the space's obje
 ## Which versions are kept
 
 A point may be used long after it was made. Before a capture the worker tells the guest service, which tells the
-server, which then keeps every version the session sees from there until the capture is certainly over. Those are kept
-until they are forgotten by hand. The latest versions are kept in any case, for a capture whose hook did not get through.
+server, which then keeps every version the session sees from there until the capture is certainly over. For a busy
+machine that is tens of thousands, and only one of them, or a few, will ever be asked for. Which ones is known as soon as
+the first machine is started from the point, because it says what it has seen.
+
+Why a few: when the machine was captured, answers may have arrived that its client had not read yet. They are in the
+point's memory, and each machine started from it reads some of them before its connection breaks. So two machines from
+one point can say different things. The server knows a bound. Each request carries what its sender had seen, and the
+server notes that number with every version it sends. Say that the capture was at T and that the first machine has seen N:
+
+- N was sent before T, so by T the client had seen at least what it had said when N was sent;
+- the client had said nothing above N by T, so nothing had arrived but what was sent before it said something above N.
+
+Every machine from this point has seen a version between these two, and all others are given up
+(`Volume.narrow`, and `TestNarrow`, which has thousands of machines from such points).
+
+What is left is kept until it is forgotten by hand, as virtax does not tell services when a point is removed. The latest versions are kept in any case, for a capture whose hook did not get through.
 What was announced is in the log and survives a restart of the server; the latest versions do not. A machine that asks
 for a version that is gone gets an error on every operation, never other data.
 

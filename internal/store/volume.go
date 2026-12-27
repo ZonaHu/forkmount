@@ -88,8 +88,10 @@ type Hold struct {
 	At         time.Time
 	Open       bool // versions are still being added
 	states     map[uint64]*fs.State
-	seen       map[uint64]bool
-	unsure     bool // it was read from the log, which does not say what the session saw
+	// seen are the versions that the session was told of, each with the highest that it had said it knew by then. It is
+	// nil after the server was started anew: the log does not say.
+	seen map[uint64]uint64
+	head uint64 // the branch's version when it began
 }
 
 // Versions are the ones it keeps.
