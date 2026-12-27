@@ -12,7 +12,7 @@ import sys
 import termios
 import time
 
-COLUMNS, ROWS = 138, 31
+COLUMNS, ROWS = 146, 30
 
 
 def main() -> int:
