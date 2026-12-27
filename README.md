@@ -133,6 +133,30 @@ forkmount ctl thaw team
 
 `go test ./...` runs what needs no root. `test/linux.sh ./internal/fuse` runs a package as root in a container.
 
+The first run on a real cluster passed, and its log showed what no test had looked at: a busy machine left 46,358 versions
+of the folder behind for one point. Now the first machine started from the point tells the server which moment it was, and
+3 to 6 versions stay. [docs/design.md](docs/design.md) has the argument why no other machine from that point can need more.
+
+## How fast it is
+
+`bench` in a machine with 512 MiB, on GitHub's runner, where virtax itself runs in a virtual machine. Medians of one run;
+others, on other runners, took up to three times as long, on both sides of the table.
+
+| | the machine's own disk | forkmount |
+| --- | --- | --- |
+| `stat` | 0.001 ms | 0.69 ms |
+| read 4 KiB, cached | < 0.001 ms | 0.13 ms |
+| open, read and close 4 KiB | 0.005 ms | 1.25 ms |
+| make, write and close 4 KiB | 0.035 ms | 1.36 ms |
+| append 100 bytes | 0.001 ms | 0.14 ms |
+| append 100 bytes and `fsync` | 0.26 ms | 0.68 ms |
+| write 256 MiB | 267 MiB/s | 248 MiB/s |
+| read them, not in the machine's cache | the host has them cached | 717 MiB/s |
+| make small files, 8 at a time | 33,299 /s | 1,091 /s |
+
+So it is for folders that machines work in together, and not for a build with a hundred thousand small files: that is what
+a machine's own disk is for, which virtax forks already.
+
 ## What it does not do
 
 - **One worker.** The folders are on one worker's disk, and only its machines reach them. virtax runs one host service per

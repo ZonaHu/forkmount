@@ -17,6 +17,7 @@ COLUMNS, ROWS = 138, 31
 
 def main() -> int:
     file, command = sys.argv[1], sys.argv[2:]
+    os.makedirs(os.path.dirname(os.path.abspath(file)), exist_ok=True)
     child, terminal = pty.fork()
     if child == 0:
         fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLUMNS, 0, 0))
