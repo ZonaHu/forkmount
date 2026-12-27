@@ -62,10 +62,15 @@ func (v *Volume) stepMerge(r *record) error {
 	return nil
 }
 
-// Machines are those that have a session in a branch.
+// Machines are those that have a session in a branch. A session that waits for a machine of a group has none yet.
 func (v *Volume) Machines(b *Branch) []string {
 	out := []string{}
-	b.Head().Sessions.All(func(_ fs.SessionID, s *fs.Session) bool { out = append(out, s.Machine); return true })
+	b.Head().Sessions.All(func(_ fs.SessionID, s *fs.Session) bool {
+		if s.Machine != "" {
+			out = append(out, s.Machine)
+		}
+		return true
+	})
 	return out
 }
 
