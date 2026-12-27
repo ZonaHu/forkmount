@@ -1,0 +1,44 @@
+# All of it on a real virtax cluster: runners of GitHub have KVM.
+name: virtax
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: the release of virtax
+        default: 0.1.22
+permissions:
+  contents: read
+jobs:
+  virtax:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      VIRTAX_VERSION: ${{ inputs.version || '0.1.22' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install virtax with forkmount in it
+        timeout-minutes: 12
+        run: test/virtax/up.sh
+      - name: Try what forkmount promises
+        timeout-minutes: 15
+        run: |
+          source .virtax/env
+          echo "::add-mask::$VIRTAX_API_KEY"
+          test/virtax/run.sh
+      - name: Logs
+        if: failure()
+        run: |
+          sudo tail -n 200 /var/lib/virtax/services/host/forkmount/log || true
+          sudo journalctl --no-pager -n 200 -u 'virtax-*' || true
+      # Not .virtax, which has the keys of the cluster.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: results
+          path: results/
+          if-no-files-found: ignore

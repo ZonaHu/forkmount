@@ -1,0 +1,32 @@
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  go:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        what:
+          - ./internal/fs ./internal/pmap
+          - ./internal/store
+          - -race ./internal/client ./internal/server ./internal/grpc
+          # These mount, and only root may.
+          - -exec sudo ./internal/fuse ./cmd/forkmount
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: test -z "$(gofmt -l .)" && go vet ./...
+      - run: go test -v -timeout 10m $WHAT
+        env:
+          WHAT: ${{ matrix.what }}
