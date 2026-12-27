@@ -13,17 +13,20 @@ Later, what the fork did can be looked at, and merged back or thrown away.
 
 ```
 $ forkmount ctl list
-volume team: 24.0 KiB of 4.0 GiB
-BRANCH  NAME  MADE FROM  VERSION  FILES  MACHINES
-1       main  -          2210     61     mch_a mch_b
-3       -     1 at 1874  2391     62     mch_c             <- started from a point of mch_a
+volume team: 16.1 MiB of 4096.0 MiB
+BRANCH  NAME  MADE FROM   VERSION  FILES  SIZE        MADE                 MACHINES
+1       main  -           59286    59     1208.0 KiB  2026-12-27 03:12:34  mch_4f01 mch_52fb
+3       -     1 at 26985  41184    59     1076.0 KiB  2026-12-27 03:13:36  mch_7a5b        <- started from a point of mch_52fb
 
 $ forkmount ctl diff team 3
+added    /from-c
 changed  /note
-added    /made-by-the-fork
 
 $ forkmount ctl merge team 3 main
 ```
+
+[docs/demo.mp4](docs/demo.mp4) shows it on a real cluster in less than three minutes. [test/virtax/demo.sh](test/virtax/demo.sh)
+is what types there.
 
 ## What is new
 
