@@ -25,6 +25,9 @@ changed  /note
 $ forkmount ctl merge team 3 main
 ```
 
+This is from a real cluster, with the machine ids cut short, the list of what is kept for points and the files of the
+test program left out, and a remark added at the end of a line.
+
 [docs/demo.mp4](docs/demo.mp4) shows it on a real cluster in less than three minutes. [test/virtax/demo.sh](test/virtax/demo.sh)
 is what types there.
 
