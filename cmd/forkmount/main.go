@@ -73,6 +73,26 @@ func bootID() string {
 	return strings.TrimSpace(string(b))
 }
 
+// home is the directory for the volumes: the config's, or data, which virtax names from 0.1.26 on, or the config's own
+// directory before that. From 0.1.25 on, a service can make no new file beside its config.
+func home(config, given, data string) (string, error) {
+	beside := filepath.Dir(config)
+	switch {
+	case given != "":
+		return given, nil
+	case data == "":
+		return beside, nil
+	}
+	// After an upgrade of virtax the volumes are still where they were. They cannot be moved from here, and to start with
+	// empty ones would look as if all was lost.
+	if _, err := os.Stat(filepath.Join(beside, "seed")); err == nil {
+		if _, err := os.Stat(filepath.Join(data, "seed")); errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("the volumes are in %s, from an older virtax: move seed and the volumes' directories to %s", beside, data)
+		}
+	}
+	return data, nil
+}
+
 func serve(ctx context.Context, args []string) error {
 	f := flag.NewFlagSet("serve", flag.ExitOnError)
 	listen := f.String("listen", "", "the address of the service; with no port, the config's or 7411")
@@ -91,8 +111,8 @@ func serve(ctx context.Context, args []string) error {
 	if len(config.Volumes) == 0 {
 		return errors.New(`the config has no "volumes"`)
 	}
-	if config.Dir == "" {
-		config.Dir = filepath.Dir(*path)
+	if config.Dir, err = home(*path, config.Dir, os.Getenv("VIRTAX_DATA")); err != nil {
+		return err
 	}
 	if err := os.MkdirAll(config.Dir, 0o700); err != nil {
 		return err

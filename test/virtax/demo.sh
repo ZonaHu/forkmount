@@ -51,7 +51,7 @@ python3 -c "import sqlite3; sqlite3.connect(\"/shared/db\").executescript(\"CREA
 
 printf '\e[2J\e[H'
 note "forkmount: a shared folder for virtax machines that forks when a machine is forked." \
-    "This is a real cluster, virtax ${VIRTAX_VERSION:-0.1.22}, on a runner of GitHub." \
+    "This is a real cluster, virtax ${VIRTAX_VERSION:-0.1.29}, on a runner of GitHub." \
     "Two machines, a and b, have the folder /shared."
 on b "$B" 'echo written by b > /shared/note'
 on a "$A" 'cat /shared/note'

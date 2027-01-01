@@ -12,7 +12,7 @@ import (
 	"forkmount/internal/pmap"
 )
 
-// Seed gives the maps of this process the seed that is kept in the service's directory, and makes one the first time.
+// Seed gives the maps of this process the seed that is kept beside the volumes, and makes one the first time.
 // It has to be called before New. Without it, whoever names files could name them so that a map becomes a list.
 func Seed(dir string, volumes map[string]VolumeConfig) error {
 	path := filepath.Join(dir, "seed")

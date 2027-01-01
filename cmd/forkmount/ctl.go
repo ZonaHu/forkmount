@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -32,9 +33,19 @@ const ctlUsage = `forkmount ctl [--socket FILE] [--json] COMMAND
   detach VOLUME MACHINE               close the files and free the locks of a machine that was deleted
   remove VOLUME BRANCH                delete a branch that no machine uses
 
-A BRANCH is a number or a name. The socket is ctl.sock in the service's directory, by default that of a host service
-with the name forkmount.
+A BRANCH is a number or a name. The socket is ctl.sock where the volumes are, by default those of a host service with
+the name forkmount.
 `
+
+// controlSocket is where the server of a host service listens: in the data directory that virtax gives a service from
+// 0.1.26 on, or in the service's own. It goes by the socket, because an older virtax may have a volume with the name data.
+func controlSocket(service string) string {
+	socket := filepath.Join(service, "data", "ctl.sock")
+	if _, err := os.Stat(socket); err == nil {
+		return socket
+	}
+	return filepath.Join(service, "ctl.sock")
+}
 
 type control struct {
 	http *http.Client
@@ -72,7 +83,7 @@ func (c *control) call(ctx context.Context, method, path string, form url.Values
 func ctl(ctx context.Context, args []string) error {
 	f := flag.NewFlagSet("ctl", flag.ExitOnError)
 	f.Usage = func() { fmt.Fprint(os.Stderr, ctlUsage) }
-	socket := f.String("socket", "/var/lib/virtax/services/host/forkmount/ctl.sock", "")
+	socket := f.String("socket", controlSocket("/var/lib/virtax/services/host/forkmount"), "")
 	c := &control{}
 	f.BoolVar(&c.json, "json", false, "")
 	f.Parse(args)

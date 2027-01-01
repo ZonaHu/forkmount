@@ -38,7 +38,8 @@ type Config struct {
 	Volumes map[string]VolumeConfig `json:"volumes"`
 	// GuestService is the name of the guest service whose config says which volume a machine has.
 	GuestService string `json:"guest_service"`
-	// Dir is where the volumes are. It is the service's own directory when it is not given.
+	// Dir is where the volumes are. When it is not given, it is the directory that virtax names in
+	// VIRTAX_DATA, or that of the config.
 	Dir  string `json:"dir"`
 	Port int    `json:"port"`
 	// WindowSeconds is how long after a machine was told of a capture all versions that it sees are kept, unless a

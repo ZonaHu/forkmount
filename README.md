@@ -51,7 +51,7 @@ FUSE protocol, the gRPC that virtax's sockets speak, the store and its log are a
 
 ## Run it
 
-You need a virtax cluster (0.1.22 is what it is tested on) and an image of this repository that its workers can fetch:
+You need a virtax cluster (0.1.29 and 0.1.22 are what it is tested on) and an image of this repository that its workers can fetch:
 
 ```sh
 docker build -t REGISTRY/forkmount . && docker push REGISTRY/forkmount
@@ -89,6 +89,10 @@ vx machine create "$COPY_OF_THE_POINTS_BOOT_DISK" --point "$POINT" --net eth0="$
 ```
 
 On the worker, `sudo /var/lib/virtax/services/host/forkmount/files/forkmount ctl help` lists what the operator can do.
+
+The folders are in the directory that virtax gives the service for its data, `/var/lib/virtax/services/host/forkmount/data`.
+Before 0.1.26 virtax had none, and they were one level up. After an upgrade from there forkmount does not start with empty
+folders: it stops, and its log says what to move where. 0.1.25 gives a service no place for its files, so leave it out.
 
 ### All of it on a machine that you throw away
 

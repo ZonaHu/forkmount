@@ -8,7 +8,7 @@ on:
     inputs:
       version:
         description: the release of virtax
-        default: 0.1.22
+        default: 0.1.29
       demo:
         description: record the demo, in place of the tests
         type: boolean
@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     env:
-      VIRTAX_VERSION: ${{ inputs.version || '0.1.22' }}
+      VIRTAX_VERSION: ${{ inputs.version || '0.1.29' }}
     steps:
       - uses: actions/checkout@v7
         with:

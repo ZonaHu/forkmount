@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-VERSION=${VIRTAX_VERSION:-0.1.22}
+VERSION=${VIRTAX_VERSION:-0.1.29}
 releases=https://storage.googleapis.com/virtax-releases
 at=10.64.255.211 # where machines find the host service
 
